@@ -28,6 +28,48 @@ services:
       - ./app/nmas:/app
       - ../golden_configs:/golden
     restart: unless-stopped
+  kea-dhcp4:
+    image: docker.cloudsmith.io/isc/docker/kea-dhcp4:3.2.1
+    network_mode: host
+    volumes:
+      - ./app/ztp/conf:/etc/kea
+      - ./app/ztp/leases:/var/lib/kea
+    restart: unless-stopped
+  tftpd:
+    command: [
+      "--listen",
+      "--secure",
+      "--create",
+      "--verbose",
+      "--user", "nobody",
+      "--blocksize", "1468",
+      "--address", "0.0.0.0:69",
+      "/srv/tftp"
+      # https://manpages.debian.org/testing/tftpd-hpa/tftpd.8.en.html
+      # adjust command options as needed for server needs
+      # edit here and recreate the container
+    ]
+    # To max transfer speeds on cisco router, ensure devices can match blocksize
+    # default blocksize on many cisco devices is 512, recommend 1468
+      # ip tftp blocksize 1468
+    # https://www.cisco.com/c/en/us/support/docs/wireless/5760-wireless-lan-controller/117636-technote-tftpfile-00.html
+    build:
+      context: ./app/tftp
+    ports:
+      - 172.20.20.222:69:69/udp
+    environment:
+      - TZ=Etc/UTC
+        # set timezone variable here
+        # https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
+    volumes:
+      #- ./data:/srv/tftp
+      - ./app/nmas/ztp:/srv/tftp:ro
+        # will likely need to adjust permissions for folder on host OS
+        # server by default will write as "nobody" user
+        # change owner permissions to "nobody"
+        # chown nobody:nogroup -R 
+      #- ./log:/var/log
+        # if you want persistent logs, map a folder to /var/log
 networks:
   www:
     enable_ipv6: true

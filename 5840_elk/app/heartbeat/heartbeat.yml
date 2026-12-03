@@ -1,6 +1,6 @@
 .icmp6_template: &icmp6_defaults
   type: icmp
-  schedule: '@every 10s'
+  schedule: '@every 5s'
   timeout: 2s
   ipv4: false
   ipv6: true
@@ -20,6 +20,18 @@ heartbeat.monitors:
     id: r4
     hosts: ["2600:bad:c0de::4"]
   - <<: *icmp6_defaults
+    id: r5
+    hosts: ["2600:cafe:babe::1"]
+  - <<: *icmp6_defaults
+    id: r6
+    hosts: ["2600:bad:c0de::6"]
+  - <<: *icmp6_defaults
+    id: r7
+    hosts: ["2600:bad:c0de::7"]
+  - <<: *icmp6_defaults
+    id: r8
+    hosts: ["2600:bad:c0de::8"]
+  - <<: *icmp6_defaults
     id: s1
     hosts: ["2600:bad:c0de::11"]
   - <<: *icmp6_defaults
@@ -31,6 +43,9 @@ heartbeat.monitors:
   - <<: *icmp6_defaults
     id: s4
     hosts: ["2600:bad:c0de::14"]
+  - <<: *icmp6_defaults
+    id: s5
+    hosts: ["2600:bad:c0de::15"]
   - <<: *icmp6_defaults
     id: www
     hosts: ["2600:cafe:babe:f00d::10"]

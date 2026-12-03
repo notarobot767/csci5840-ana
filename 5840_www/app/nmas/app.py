@@ -3,6 +3,7 @@
 import dev.show
 import dev.creds
 import dev.manage
+import dev.notify
 import gui.objects
 import gui.add
 import gui.remove
@@ -10,14 +11,17 @@ import gui.modify
 
 import razzledazzle, file_object
 
-from flask import Flask, render_template, redirect, jsonify, abort, url_for, flash, request, Response
+from flask import Flask, render_template, redirect, jsonify, abort, url_for, flash, request, Response, send_file, send_from_directory
 from random import choice, randint
-import subprocess, sys
+import subprocess, sys, os, ipaddress, threading
 
 app=Flask(__name__)
 
 app.secret_key = file_object.read_file("./secrets/flask.key").strip()
 app.add_template_global(razzledazzle.motto, name="motto")
+
+_active_tshoots = set()
+_tshoot_lock = threading.Lock()
 
 @app.route("/")
 def index():
@@ -123,11 +127,79 @@ def device_view_device_ping(device):
     label = "ping"
     return _render_device_funct(device, content, label)
 
+@app.route("/device/view/<device>/stream/tshoot")
+def stream_device_tshoot(device):
+    if not _is_safe_device(device):
+        abort(404)
+
+    with _tshoot_lock:
+        if device in _active_tshoots:
+            def busy():
+                yield f"data: failure!: troubleshoot already running for {device}\n\n"
+                yield "data: [DONE]\n\n"
+            return Response(busy(), mimetype="text/event-stream")
+        _active_tshoots.add(device)
+
+    def generate():
+        try:
+            script_path = os.path.abspath("src/dev/tshoot.py")
+            cmd = [sys.executable, "-u", script_path, "--device", device]
+
+            process = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+
+            output_lines = []
+            for line in iter(process.stdout.readline, ""):
+                output_lines.append(line)
+                yield f"data: {line}\n\n"
+
+            process.stdout.close()
+            return_code = process.wait()
+
+            full_report = "".join(output_lines)
+            passed = (return_code == 0)
+
+            ok, status_msg = dev.notify.send_tshoot_report(device, full_report, passed)
+            prefix = "success!:" if ok else "failure!:"
+            yield f"data: {prefix} {status_msg}\n\n"
+        except Exception as exc:
+            yield f"data: failure!: notification error: {exc}\n\n"
+        finally:
+            with _tshoot_lock:
+                _active_tshoots.discard(device)
+            yield "data: [DONE]\n\n"
+
+    return Response(
+        generate(),
+        mimetype="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
 @app.route("/device/view/<device>/tshoot")
 def device_view_device_tshoot(device):
-    content = "TODO"
-    label = "tshoot"
-    return _render_device_funct(device, content, label)
+    if not _is_safe_device(device):
+        return _no_such_device(device)
+
+    return render_template(
+        "template.html",
+        title="tshoot",
+        h1=f"Troubleshoot Device: {device}",
+        comp1_func=gui.objects.get_dev_app_buttons(),
+        comp2_func=gui.objects.get_device_view_buttons(),
+        comp3_func=gui.objects.get_dev_func_buttons(device),
+        comp4_template="components/dev_mgmt/live_terminal.html",
+        stream_url=url_for("stream_device_tshoot", device=device),
+        device=device,
+        label="tshoot",
+    )
 
 @app.route("/device/view/<device>/running")
 def device_view_device_running(device):
@@ -511,6 +583,40 @@ def run_code_coverage():
         comp2_func=gui.objects.get_unit_test_buttons(),
         comp3_template="components/dev_mgmt/live_terminal.html",
         stream_url="/device/test/stream/codecoverage",
+    )
+
+@app.route("/ztp/<filename>", methods=["GET"])
+def get_ztp(filename):
+    # Encapsulated subnet definition
+    mgmt_network = ipaddress.ip_network("172.20.20.0/24")
+
+    # Client IP validation
+    client_ip = request.remote_addr
+    if not client_ip:
+        abort(403)
+
+    try:
+        if ipaddress.ip_address(client_ip) not in mgmt_network:
+            abort(403)
+    except ValueError:
+        abort(403)
+
+    # Encapsulated asset directory and whitelist with explicit MIME types
+    ztp_base_dir = os.path.abspath("ztp")
+    allowed_files = {
+        "cisco.cfg": "text/plain",
+        "arista.cfg": "text/plain",
+        "ztp.py": "text/x-python",
+    }
+
+    if filename not in allowed_files:
+        abort(404)
+
+    return send_from_directory(
+        ztp_base_dir,
+        filename,
+        mimetype=allowed_files[filename],
+        as_attachment=False
     )
 
 def main():

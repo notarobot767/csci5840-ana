@@ -34,6 +34,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY ./docker-entrypoint.sh /etc/
 RUN chmod +x /etc/docker-entrypoint.sh
 
+RUN mkdir -p /etc/ssh/ssh_config.d && \
+    printf "Host *\n    KexAlgorithms curve25519-sha256,ecdh-sha2-nistp256,diffie-hellman-group14-sha256\n" > /etc/ssh/ssh_config.d/99-disable-pq-kex.conf
+    
 # Run app with gunicorn backend
 EXPOSE 5000
 ENTRYPOINT [ "/etc/docker-entrypoint.sh" ]

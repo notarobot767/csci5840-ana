@@ -1,0 +1,25 @@
+!
+hostname ztp
+ip domain name ztp.local
+!
+license smart enable
+license smart reservation
+license boot level network-advantage addon dna-advantage
+license smart transport off
+!
+username ztp privilege 15 secret cisco
+ip ssh version 2
+!
+interface GigabitEthernet1
+ description MGMT-OVERLAY-VNI223
+ ip address dhcp
+ no shutdown
+!
+line vty 0 4
+ transport input ssh
+ login local
+!
+crypto key generate ec keysize 384 label MGMT_SSH
+ip ssh ec keypair-name MGMT_SSH
+!
+end

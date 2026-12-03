@@ -10,34 +10,42 @@
 </div>
 
 <script>
-    const outputBox = document.getElementById("terminal-output");
-    const statusBadge = document.getElementById("status-badge");
-    const streamSource = new EventSource("{{ stream_url }}");
+  const terminalOutput = document.getElementById("terminal-output");
+  const statusBadge = document.getElementById("status-badge");
+  const eventSource = new EventSource("{{ stream_url }}");
 
-    streamSource.onmessage = function(event) {
-        if (event.data === "[DONE]") {
-            statusBadge.className = "badge bg-success";
-            statusBadge.textContent = "Finished";
-            streamSource.close();
-            return;
-        }
+  function clearTerminal() {
+    terminalOutput.innerHTML = "";
+  }
 
-        outputBox.textContent += event.data + "\n";
-        
-        // Auto-scroll the browser window to follow output
-        window.scrollTo({
-            top: document.body.scrollHeight,
-            behavior: "smooth"
-        });
-    };
-
-    streamSource.onerror = function() {
-        statusBadge.className = "badge bg-danger";
-        statusBadge.textContent = "Connection Terminated";
-        streamSource.close();
-    };
-
-    function clearTerminal() {
-        outputBox.textContent = "";
+  eventSource.onmessage = function(event) {
+    if (event.data.trim() === "[DONE]") {
+      statusBadge.textContent = "Complete";
+      statusBadge.classList.replace("bg-primary", "bg-success");
+      eventSource.close();
+      return;
     }
+
+    const lineText = event.data;
+    const lineEl = document.createElement("div");
+    lineEl.textContent = lineText;
+
+    const lowerLine = lineText.trim().toLowerCase();
+    if (lowerLine.startsWith("success!:")) {
+      lineEl.style.color = "#28a745"; // Green
+    } else if (lowerLine.startsWith("failure!:")) {
+      lineEl.style.color = "#dc3545"; // Red
+    } else if (lowerLine.startsWith("test:")) {
+      lineEl.style.color = "#ffc107"; // Yellow
+    }
+
+    terminalOutput.appendChild(lineEl);
+    terminalOutput.scrollTop = terminalOutput.scrollHeight;
+  };
+
+  eventSource.onerror = function() {
+    statusBadge.textContent = "Disconnected";
+    statusBadge.classList.replace("bg-primary", "bg-secondary");
+    eventSource.close();
+  };
 </script>
